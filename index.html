@@ -240,7 +240,7 @@
 
   <script>
     // >>> ใส่ Web App URL จาก Google Apps Script ที่นี่ <<<
-    const API_URL = 'https://script.google.com/macros/s/YOUR_DEPLOYMENT_ID/exec';
+    const API_URL = 'https://script.google.com/macros/s/AKfycbyOdTSfgfj6tzeSomssgYfM6gcRqbtlAapldVrCqqIsnToLkA56kC0mWWIEyYO6nVS4Pw/exec';
 
     const DEFAULT_DOC_TYPES = [
       'ประวัติ', 'เยี่ยมไข้', 'ธอส.', 'ธ.อิสลาม', 'เบิกค่ารักษาพยาบาล', 'มรณกรรม',
@@ -295,52 +295,68 @@
       return res.json();
     }
 
-    window.onload = async () => {
-      populateDropdowns();
-      renderTable();
-      updateStats();
-      if (currentUser && currentUser.empId) {
+   window.onload = async () => {
+  populateDropdowns();
+  renderTable();
+  updateStats();
+
+  if (currentUser && currentUser.empId) {
+    if (!isApiConfigured()) {
+      localStorage.removeItem('hr_user');
+      currentUser = null;
+      return;
+    }
+    try {
+      const auth = await apiGet({ action: 'checkAuth', empId: currentUser.empId });
+      if (auth && auth.success && auth.user) {
+        currentUser = auth.user;
+        localStorage.setItem('hr_user', JSON.stringify(currentUser));
         showApp();
         await syncFromCloud(false);
-      }
-    };
-
-    async function handleLogin(e) {
-      e.preventDefault();
-      const empId = document.getElementById('empIdInput').value.trim();
-      const errEl = document.getElementById('loginError');
-      const btn = document.getElementById('loginBtn');
-      errEl.classList.add('hidden');
-      if (!empId) return;
-
-      if (!isApiConfigured()) {
-        currentUser = { empId, name: 'โหมดออฟไลน์', role: 'Local' };
-        localStorage.setItem('hr_user', JSON.stringify(currentUser));
-        showApp();
         return;
       }
+    } catch (_) {}
+    localStorage.removeItem('hr_user');
+    currentUser = null;
+  }
+};
 
-      btn.disabled = true;
-      btn.textContent = 'กำลังตรวจสอบสิทธิ์...';
-      try {
-        const data = await apiGet({ action: 'checkAuth', empId });
-        if (!data.success || !data.user) {
-          errEl.textContent = 'ไม่พบรหัสพนักงานนี้ในชีต AuthorizedUsers';
-          errEl.classList.remove('hidden');
-          return;
-        }
-        currentUser = data.user;
-        localStorage.setItem('hr_user', JSON.stringify(currentUser));
-        showApp();
-        await syncFromCloud(true);
-      } catch (err) {
-        errEl.textContent = 'เชื่อมต่อ Apps Script ไม่สำเร็จ กรุณาตรวจสอบ URL และสิทธิ์ Anyone';
-        errEl.classList.remove('hidden');
-      } finally {
-        btn.disabled = false;
-        btn.textContent = 'เข้าสู่ระบบ';
-      }
+async function handleLogin(e) {
+  e.preventDefault();
+  const empId = document.getElementById('empIdInput').value.trim();
+  const errEl = document.getElementById('loginError');
+  const btn = document.getElementById('loginBtn');
+  errEl.classList.add('hidden');
+  if (!empId) return;
+
+  if (!isApiConfigured()) {
+    errEl.textContent = 'ยังไม่ได้ตั้งค่า API_URL ในไฟล์ index.html';
+    errEl.classList.remove('hidden');
+    return;
+  }
+
+  btn.disabled = true;
+  btn.textContent = 'กำลังตรวจสอบสิทธิ์...';
+  try {
+    const data = await apiGet({ action: 'checkAuth', empId });
+    if (!data || !data.success || !data.user) {
+      errEl.textContent = 'ไม่พบรหัสพนักงานนี้ในชีต AuthorizedUsers';
+      errEl.classList.remove('hidden');
+      return;
     }
+    currentUser = data.user;
+    localStorage.setItem('hr_user', JSON.stringify(currentUser));
+    showApp();
+    await syncFromCloud(true);
+  } catch (err) {
+    errEl.textContent = 'เชื่อมต่อ Apps Script ไม่สำเร็จ กรุณาตรวจสอบ API_URL และสิทธิ์ Anyone';
+    errEl.classList.remove('hidden');
+  } finally {
+    btn.disabled = false;
+    btn.textContent = 'เข้าสู่ระบบ';
+  }
+}
+
 
     function showApp() {
       document.getElementById('loginModal').classList.add('hidden');
